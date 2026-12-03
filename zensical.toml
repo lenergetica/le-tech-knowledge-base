@@ -12,6 +12,7 @@ nav = [
     { "Guia de la KB" = "index.md" },
     { "01 - Operacions" = [
         { "Certificats" = [
+            { "Certificats SSL/TLS" = "01/certificats/certificats_ssl_tls.md" },        
             { "Renovar certificat SSL Edison" = "01/certificats/renovar-certificat-ssl-edison.md" },
         ] },
         { "Dokploy" = [
