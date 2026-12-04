@@ -30,6 +30,9 @@ nav = [
         { "GISCE" = [
             { "API REST GISCE" = "02/gisce/api-rest-gisce.md" },
         ] },
+        { "Inergy" = [
+            { "Sincronització de CUPS i consums de HALL" = "02/inergy/sincronitzacio-hall-inergy.md" },
+        ] },
     ] },
     { "03 - Dades i analítica" = [
         { "Projecte" = "index.md" },
