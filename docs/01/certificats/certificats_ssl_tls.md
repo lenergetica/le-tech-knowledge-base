@@ -37,10 +37,10 @@ Sí que tenim a l'Outlook un recordatori de caducitat del certificat del Directo
 ## CTTI
 Els certificats es generen d'ofici per part de:
 
-Operació dels Sistemes d’Identificació Digital<br>
-Àrea d'Operacions de la Seguretat<br>
-[identitat.digital@ciberseguretat.cat](mailto:identitat.digital@ciberseguretat.cat)<br>
-Telf. 677 034 158 | 699 44 98 57
+> Operació dels Sistemes d’Identificació Digital<br>
+> Àrea d'Operacions de la Seguretat<br>
+> [identitat.digital@ciberseguretat.cat](mailto:identitat.digital@ciberseguretat.cat)<br>
+> Telf. 677 034 158 | 699 44 98 57
 
 Són enviats a en Marc Llucià del CTTI, que els fa arribar per correu a la Randa/Tecnologia (arxius i clau per separat).
 
@@ -53,8 +53,8 @@ Els generem nosaltres mateixos, a partir del Certificat Arrel.
 Es deixen els arxius del certificat al servidor energetica-erp a la carpeta `/home/energetica` i se'ls avisa mitjançant un CAU.
 
 ## Utrans
-Pol Solà<br>
-CTO & Lead Design<br>
-[psola@utrans.global](mailto:psola@utrans.global)<br>
-(+34) 93 241 27 65
+> Pol Solà<br>
+> CTO & Lead Design<br>
+> [psola@utrans.global](mailto:psola@utrans.global)<br>
+> (+34) 93 241 27 65
 
