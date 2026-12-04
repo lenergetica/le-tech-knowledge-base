@@ -38,7 +38,7 @@ ClickUp 869cvehkx).
     - Funciona contra l'entorn de **proves** d'Inergy (`-dev`). Falten les URL, el projecte i les
       credencials de producció.
     - **No dona d'alta contractes** a Inergy: només informa dels CUPS que falten, fins que es
-      decideixin els camps d'alta.
+      decideixin la resta de camps d'alta (vegeu [Alta de contractes](#alta-de-contractes)).
     - Preparat per desplegar a Edison (Dokploy), encara **no desplegat** i **sense calendari**.
 
 ## Codi
@@ -162,6 +162,22 @@ consolidin:
 
     Els artefactes i els notebooks contenen CUPS i consums reals: no els compartiu fora de l'equip.
 
+## Alta de contractes
+
+Encara no implementada. Valors confirmats el 04/12/2026, consultats als catàlegs de l'API
+(notebook `nb_inergy_api.py`, secció 1) i definits com a constants `CONTRACT_*` a
+`app_inergy_flows/src/le_inergy_flows/contracts.py`:
+
+| Camp | Valor | Nom a Inergy | Motiu |
+| --- | --- | --- | --- |
+| `idSource` | 0 | Electricity | Generem, comercialitzem i distribuïm electricitat |
+| `idSubSource` | 5 | Electricity | Única subfont de la font 0 |
+| `idZone` | 1 | Peninsula | Operem a Catalunya |
+| `idUse` | 0 | Building | Provisional: l'únic dels quatre usos (Building, Frame, Hydrant, Vehicle) que encaixa |
+
+Pendents de decidir: l'element (un per CUPS o un d'existent), la tarifa (`idRate`, catàleg per
+font), les potències P1–P6 i la data d'inici.
+
 ## Comportament de l'API d'Inergy
 
 Comprovat amb experiments a l'entorn `-dev` (notebook `nb_inergy_api.py`) el 04/12/2026.
@@ -221,7 +237,8 @@ Per activar el calendari, definir `INERGY_FLOWS_CRON` a l'entorn del servei i to
 
 A revisar amb negoci (Martí):
 
-- Camps d'alta dels contractes (P1–P6, tarifa) i si cal un element per CUPS.
+- Resta de camps d'alta dels contractes (tarifa, P1–P6, data d'inici), si cal un element per
+  CUPS, i confirmar l'ús *Building*.
 - Si 6 mesos d'històric inicial són suficients.
 - Origen dels CUPS: `public` (pòlisses actives a GISCE) o `develrw.inventari_cups`.
 - La correcció dels 15 minuts i la freqüència setmanal.
