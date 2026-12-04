@@ -25,7 +25,12 @@ tags:
 Veure capeta "Certificats" al KeePass.
 
 # Sistema d'alertes
-Al calendari de [tecnologia@lenergetica.cat](mailto:tecnologia@lenergetica.cat) hi ha els recordatoris de caducitat (avís una setmana abans) perquè n'estiguem al cas. Amb cada renovació, cal afegir els nous recordatoris al calendari.
+Al calendari de [tecnologia@lenergetica.cat](mailto:tecnologia@lenergetica.cat) hi ha els recordatoris de caducitat dels certificats que generem nosaltres (CA L'Energètica). L'avís al calendari està establert cada dos mesos, el dia 15. Com que el certificat es genera per una vigència de 3 mesos, tindrem sempre aquest marge d'un mes entre avís i caducitat.
+
+Els certificats que genera CTTI ens arriben puntualment abans de les caducitats, per tant no cal programar cap alerta.
+
+Sí que tenim a l'Outlook un recordatori de caducitat del certificat del Director General (1 mes abans, aproximadament). Encara que no el generem nosaltres, sí que cal donar suport a Jurídic per a renovar-lo (o bé prescriure una visita presencial a Letamendi).
+
 
 # Generació dels certificats
 
