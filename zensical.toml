@@ -14,6 +14,7 @@ nav = [
         { "Certificats" = [
             { "Certificats SSL/TLS" = "01/certificats/certificats_ssl_tls.md" },        
             { "Renovar certificat SSL Edison" = "01/certificats/renovar-certificat-ssl-edison.md" },
+            { "Configurar certificat del SII a Azure Key Vault i D365 FO" = "01/certificats/configurar-certificat-sii-azure-key-vault-d365-fo.md" },
         ] },
         { "Dokploy" = [
             { "Publicar un port a Traefik quan falla «Additional Port Mappings»" = "01/dokploy/publicar-port-traefik-error-mapping.md" },
