@@ -1,5 +1,7 @@
--- Proposta pendent d'aplicar. Executar amb psql, com a postgres, a HALL.
--- Crea els dos perfils; no està pensat per repetir-lo si ja existeixen.
+-- Configuració inicial aplicada el 17/11/2026. Referència històrica: no reexecutar.
+-- Per a altes noves, useu hall_alta_usuari.sql.
+-- Va crear els perfils develrw_admin i develrw_dades; no és idempotent.
+-- Executat amb psql, com a postgres, a HALL.
 -- No estableix contrasenyes, no crea mappings i no modifica PRO.
 \set ON_ERROR_STOP on
 BEGIN;

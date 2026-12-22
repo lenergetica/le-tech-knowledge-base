@@ -1,4 +1,6 @@
--- Proposta pendent d'aplicar, després de configure_hall_user_profiles.sql.
+-- Configuració inicial aplicada el 17/11/2026. Referència històrica: no reexecutar.
+-- Per a altes noves, useu hall_alta_usuari.sql.
+-- Executat després de configure_hall_user_profiles.sql.
 -- Executar com a postgres a la BD energetica de HALL.
 -- Copia les opcions del mapping d'energetica als cinc usuaris de dades.
 -- Els administradors utilitzen el mapping existent en actuar com a energetica.

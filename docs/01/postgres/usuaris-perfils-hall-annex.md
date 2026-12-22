@@ -1,40 +1,172 @@
 ---
 title: "Annex operatiu dels accessos PostgreSQL a HALL"
 author: "L'Energètica"
-reviewed_by: "L'Energètica"
+reviewed_by: "Jose Antonio Arias"
 owner: "Equip de Tecnologia de L'Energètica"
 status: "active"
-version: "1.0"
+version: "1.1"
 creation_date: "2026-11-17"
-review_date: "2026-11-23"
+review_date: "2026-12-22"
 review_after_months: 60
 tags:
   - "postgresql"
   - "hall"
   - "permisos"
 references:
+  - "https://www.postgresql.org/docs/15/sql-createrole.html"
   - "https://www.postgresql.org/docs/15/sql-alterrole.html"
+  - "https://www.postgresql.org/docs/15/catalog-pg-db-role-setting.html"
+  - "https://www.postgresql.org/docs/15/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW"
+  - "https://www.postgresql.org/docs/15/app-psql.html"
   - "https://www.postgresql.org/docs/15/sql-alterusermapping.html"
 ---
 
 # Annex operatiu dels accessos PostgreSQL a HALL
 
 Material de manteniment de la [guia d'estat actual](usuaris-perfils-hall.md).
-Les instruccions d'aquesta pàgina són referència per a futures operacions;
-no descriuen canvis pendents d'executar automàticament.
+Les [receptes habituals](#receptes-habituals) són per a operacions noves; la
+resta de la pàgina documenta la configuració inicial i els canvis ja aplicats.
 
-!!! warning "La configuració inicial ja està aplicada"
-    No tornar a executar els scripts de creació sobre els comptes, perfils
-    o mappings existents. Revisar-ne l'abast, dependències i transaccions abans
-    d'adaptar-los a una alta o canvi concret. No incloure contrasenyes reals
-    a la KB ni als repositoris.
+## Receptes habituals
 
-## Comandes d’alta i verificació de referència
+Operacions reutilitzables sobre la configuració actual. Les ordres s'executen a
+HALL, BD `energetica`, com a `postgres`. No incloure contrasenyes reals a la KB
+ni als repositoris.
+
+### Alta d'un compte personal o de servei
+
+L'script [`hall_alta_usuari.sql`](../../scripts/postgres/hall_alta_usuari.sql)
+crea un login amb un dels tres perfils i aplica la configuració que correspon
+a cadascun:
+
+| Perfil | Rol actiu en connectar | Mapping a `energetica_pro` | Regla de `pg_hba.conf` existent |
+|---|---|---|---|
+| `develrw_admin` | `energetica` (configurat per l'script) | Utilitza el d'`energetica` | `+develrw_admin` des de `172.18.0.1` i `10.46.0.6` |
+| `develrw_dades` | El seu login | Propi, copiat del d'`energetica` | `+develrw_dades` des de `172.18.0.1` i `10.46.0.6` |
+| `develrw_lectura` | El seu login | Propi, copiat del d'`energetica` | `+develrw_lectura` només des de `192.168.24.7/32` |
+
+Exemple per donar d'alta `nouusuari` amb perfil de dades, amb PostgreSQL en un
+contenidor (l'script es passa per entrada estàndard):
+
+```bash
+docker exec -i <contenidor> psql -X -U postgres -d energetica \
+    -v usuari=nouusuari -v perfil=develrw_dades \
+    < docs/scripts/postgres/hall_alta_usuari.sql
+```
+
+Amb accés directe al servidor, l'equivalent és
+`psql -X -U postgres -d energetica -v usuari=… -v perfil=… -f hall_alta_usuari.sql`.
+
+L'script:
+
+- s'executa en una sola transacció i s'atura sense canvis si el compte ja
+  existeix, si el perfil no és un dels tres o si el nom no és en minúscules;
+- crea el login sense contrasenya i amb els mateixos atributs que la resta
+  (`NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`…);
+- no mostra les opcions del mapping d'`energetica`, que contenen la contrasenya
+  de PRO, ni tan sols si falla la creació;
+- mostra el resultat abans del COMMIT i, al final, els passos manuals.
+
+Passos manuals posteriors:
+
+1. Generar la contrasenya a KeePass i assignar-la des d'un `psql` interactiu,
+   sense escriure-la en una sentència SQL:
+
+    ```text
+    \password nouusuari
+    ```
+
+2. Comprovar que l'origen des del qual es connectarà el compte està cobert per
+   la regla del seu perfil a `pg_hba.conf` (vegeu la taula). Si no, afegir-la
+   com es va fer per a [`svc_powerbi`](#4-autoritzar-lorigen-de-connexio-a-pg_hbaconf).
+3. Si el compte té mapping propi, tenir-lo en compte en les
+   [rotacions de PRO](#referencia-per-a-futures-rotacions-de-pro).
+4. Afegir el compte a les taules de la [guia](usuaris-perfils-hall.md#comptes-personals)
+   i, per a un compte de servei, configurar-ne la clau a `config.yml`.
+5. Verificar amb una connexió nova del compte:
+
+    ```sql
+    SELECT session_user, current_user;
+    ```
+
+    Esperat: `nouusuari | energetica` per a un administrador i el mateix login
+    a les dues columnes per a la resta. L'[inventari](#inventari-de-comptes-i-sessions)
+    ha de mostrar el compte sense observacions.
+
+### Inventari de comptes i sessions
+
+L'script [`hall_inventari_usuaris.sql`](../../scripts/postgres/hall_inventari_usuaris.sql)
+només llegeix catàlegs i no mostra les opcions dels mappings:
+
+```bash
+docker exec -i <contenidor> psql -X -U postgres -d energetica \
+    < docs/scripts/postgres/hall_inventari_usuaris.sql
+```
+
+Retorna dues taules:
+
+**Comptes de connexió i perfils**: un registre per login, i també per comptes
+desactivats (`NOLOGIN`) que conserven un perfil.
+
+| Columna | Significat |
+|---|---|
+| `perfil` | Perfil efectiu (`develrw_admin` inclou `develrw_dades`); `(cap)` per a `energetica`, superusuaris o comptes sense perfil |
+| `rols_directes` | Rols concedits directament al compte |
+| `pot_connectar` | `false` si el compte està desactivat |
+| `rol_actiu` | Rol amb què treballa en connectar-se: `energetica` per als administradors |
+| `mapping_fdw` | Si pot consultar `public` de PRO, amb el mapping propi o el d'`energetica` |
+| `caduca` | Data de caducitat de la contrasenya, si n'hi ha |
+| `sessions` | Connexions obertes ara a la BD |
+| `observacions` | Incoherències: administrador sense rol actiu `energetica`, perfil de dades o lectura sense mapping, compte sense perfil, contrasenya caducada… |
+
+**Sessions connectades ara**: les connexions client a la BD agrupades per
+compte, origen, aplicació i estat, amb la connexió més antiga i l'últim canvi
+d'estat. PostgreSQL no desa la data de l'últim accés de cada compte: per
+saber-ho cal activar `log_connections` i consultar els logs.
+
+Per veure el detall de les consultes que s'estan executant:
+
+```sql
+SELECT pid, usename AS usuari_connexio, application_name, client_addr,
+       clock_timestamp() - query_start AS durada,
+       wait_event_type, wait_event, query
+FROM pg_stat_activity
+WHERE datname = 'energetica'
+  AND state = 'active'
+  AND pid <> pg_backend_pid()
+ORDER BY query_start;
+```
+
+Un compte sense permisos de monitoratge pot no veure l'origen ni el text de
+consultes alienes. Aquestes vistes són de seguiment en viu i no substitueixen
+un historial d'auditoria.
+
+### Canvi d'un perfil administrador al perfil de dades
+
+Retirar primer la configuració de rol actiu per defecte del login afectat:
+
+```sql
+-- Exemple: adaptar el compte abans d'executar-lo.
+ALTER ROLE juliaperona IN DATABASE energetica RESET role;
+```
+
+Després revisar i retirar la membresia administradora i qualsevol altra via
+que li concedeixi propietat, permisos DDL o TRUNCATE. Assignar el perfil de
+dades, comprovar els permisos efectius i reconnectar. Revocar només el perfil
+sense retirar un rol actiu per defecte incompatible pot causar errors de login.
+
+## Configuració inicial aplicada (17/11/2026)
+
+!!! warning "Referència històrica: no tornar-la a executar"
+    Aquests scripts van crear els perfils `develrw_admin` i `develrw_dades`,
+    els tretze comptes inicials i els seus mappings. No són idempotents i
+    contenen llistes fixes de comptes. Per a altes noves, useu
+    l'[script d'alta](#alta-dun-compte-personal-o-de-servei).
 
 ### 1. Perfils i comptes
 
-Revisar l'[SQL de perfils i usuaris](../../scripts/postgres/configure_hall_user_profiles.sql)
-i executar-lo amb `psql`, com a `postgres`, a HALL, BD `energetica`. El fitxer
+L'[SQL de perfils i usuaris](../../scripts/postgres/configure_hall_user_profiles.sql)
+es va executar amb `psql`, com a `postgres`, a HALL, BD `energetica`. El fitxer
 inclou els onze logins personals i els dos comptes de servei inicials. No inclou l’alta posterior de `develrw_lectura` i `svc_powerbi`, documentada a continuació.
 També estableix el rol actiu per defecte dels vuit comptes administradors.
 
@@ -66,8 +198,8 @@ compartir les credencials personals amb processos de cron.
 
 ### 2. Mappings FDW
 
-Revisar l'[SQL dels mappings](../../scripts/postgres/configure_hall_profile_mappings.sql).
-Copia les opcions del mapping existent d'`energetica` als cinc usuaris del
+L'[SQL dels mappings](../../scripts/postgres/configure_hall_profile_mappings.sql)
+copia les opcions del mapping existent d'`energetica` als cinc usuaris del
 perfil `develrw_dades`, dins del servidor, sense posar contrasenyes literals
 al fitxer. Els administradors i els comptes de servei utilitzen directament
 el mapping existent d'`energetica`, perquè aquest és el seu rol actiu.
@@ -91,19 +223,23 @@ el rol compartit amb `RESET ROLE`.
 SELECT r.rolname,
        pg_has_role(r.rolname, 'develrw_admin', 'MEMBER') AS perfil_admin,
        pg_has_role(r.rolname, 'develrw_dades', 'MEMBER') AS perfil_dades,
+       pg_has_role(r.rolname, 'develrw_lectura', 'MEMBER') AS perfil_lectura,
        has_schema_privilege(r.rolname, 'develrw', 'CREATE') AS pot_crear
 FROM pg_roles r
 WHERE r.rolname IN (
     'miquelllover', 'guillemmarpons', 'joansegura', 'joseantonioarias',
     'juliaperona', 'lauramari', 'randanajjari', 'martigarcia', 'marcnunez',
-    'blancaperez', 'paulaferrate', 'svc_energetica_etl', 'svc_comercialitzacio'
+    'blancaperez', 'paulaferrate', 'svc_energetica_etl', 'svc_comercialitzacio',
+    'svc_powerbi'
 )
 ORDER BY r.rolname;
 ```
 
-Els sis administradors i els dos comptes de servei han de tenir els tres
-valors a `true`; el perfil administrador també hereta el de dades. Els cinc
-usuaris de dades han de tenir `false`, `true`, `false`.
+Els sis administradors i els dos comptes de servei d'ETL han de tenir
+`true`, `true`, `false`, `true`: el perfil administrador també hereta el de
+dades. Els cinc usuaris de dades, `false`, `true`, `false`, `false`, i
+`svc_powerbi`, afegit després, `false`, `false`, `true`, `false`. Per a una
+revisió de tots els comptes actuals, useu l'[inventari](#inventari-de-comptes-i-sessions).
 
 En una connexió nova iniciada com a `juliaperona`, comprovar:
 
@@ -148,7 +284,9 @@ El cas il·lustra les peces independents que cal configurar:
 | Credencials al bridge ODBC d'OMIE | Fan que Power BI utilitzi el nou compte |
 
 Les comandes següents són referència de la configuració aplicada; no repetir-les
-sobre els rols o el mapping existents. Les ordres SQL s'han executat a la BD
+sobre els rols o el mapping existents. Avui, els passos 2 i 3 es farien amb
+l'[script d'alta](#alta-dun-compte-personal-o-de-servei) i el perfil
+`develrw_lectura`; el perfil i la regla de `pg_hba.conf` ja existeixen. Les ordres SQL s'han executat a la BD
 `energetica` de HALL com a `postgres`.
 
 ### 1. Crear un perfil de lectura reutilitzable
@@ -508,45 +646,6 @@ de l’usuari del **23/11/2026**. No s’han repetit les proves remotes des d’
 entorn. Per a futures validacions, un `--dry-run` correcte comprova la generació;
 no acredita per si sol el lliurament SMTP. La retirada intencionada de la
 còpia local no deixa cap desplegament ni validació pendent a Edison.
-
-## Consulta d'identitat i de consultes actives
-
-A la connexió que es vol comprovar:
-
-```sql
-SELECT session_user AS usuari_connexio, current_user AS rol_actiu;
-```
-
-Com a administrador, per identificar consultes actives a HALL:
-
-```sql
-SELECT pid, usename AS usuari_connexio, application_name, client_addr,
-       clock_timestamp() - query_start AS durada,
-       wait_event_type, wait_event, query
-FROM pg_stat_activity
-WHERE datname = 'energetica'
-  AND state = 'active'
-  AND pid <> pg_backend_pid()
-ORDER BY query_start;
-```
-
-Un compte sense permisos de monitoratge pot no veure el text de consultes
-alienes. Aquesta vista és de seguiment en viu i no substitueix un historial
-d'auditoria.
-
-## Canvi d'un perfil administrador al perfil de dades
-
-Retirar primer la configuració de rol actiu per defecte del login afectat:
-
-```sql
--- Exemple: adaptar el compte abans d'executar-lo.
-ALTER ROLE juliaperona IN DATABASE energetica RESET role;
-```
-
-Després revisar i retirar la membresia administradora i qualsevol altra via
-que li concedeixi propietat, permisos DDL o TRUNCATE. Assignar el perfil de
-dades, comprovar els permisos efectius i reconnectar. Revocar només el perfil
-sense retirar un rol actiu per defecte incompatible pot causar errors de login.
 
 ## Referència per a futures rotacions de PRO
 

@@ -4,7 +4,7 @@ author: "Jose Antonio Arias"
 reviewed_by: "Jose Antonio Arias"
 owner: "Equip de Tecnologia de L'Energètica"
 status: "active"
-version: "1.0"
+version: "1.1"
 creation_date: "2026-11-17"
 review_date: "2026-12-22"
 review_after_months: 60
@@ -21,6 +21,8 @@ references:
   - "https://www.postgresql.org/docs/15/sql-createusermapping.html"
   - "https://www.postgresql.org/docs/15/sql-alterusermapping.html"
   - "https://www.postgresql.org/docs/15/view-pg-user-mappings.html"
+  - "https://www.postgresql.org/docs/15/catalog-pg-db-role-setting.html"
+  - "https://www.postgresql.org/docs/15/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW"
   - "https://docs.sqlalchemy.org/en/20/core/engines.html#creating-urls-programmatically"
   - "https://dbcode.io/docs/connections/security"
 ---
@@ -31,8 +33,10 @@ L'accés a la BD `energetica` de GISCE s'ha de fer a través de **HALL** amb un
 compte personal o de servei. L'esquema `develrw` conté les dades locals de treball;
 `public` exposa les taules de PRO mitjançant FDW, amb permisos de lectura.
 
-Aquesta pàgina descriu la configuració aplicada. Les comandes d'alta,
-verificació, rotació i recuperació són a l'[annex operatiu](usuaris-perfils-hall-annex.md).
+Aquesta pàgina descriu la configuració aplicada. Per donar d'alta un compte o
+consultar quins comptes i sessions hi ha, vegeu les
+[receptes habituals](usuaris-perfils-hall-annex.md#receptes-habituals) de
+l'annex operatiu, que també recull la verificació, la rotació i la recuperació.
 
 ## Connexió
 
@@ -47,9 +51,9 @@ Per connectar-se a la BD de HALL els usuaris han d'utilitzar el seu propi login 
 |---|---|---|
 | Servidor | gw.lenergetica.gisce.cloud | `192.168.24.2`, localhost |
 | Port | `5444` | `5432` |
-| Base de dades | `energetica` |
-| Usuari personal | Cadascú el seu |
-| Contrasenya | Individual, gestionada a KeePass i facilitada per canal separat |
+| Base de dades | `energetica` | `energetica` |
+| Usuari personal | Cadascú el seu | Cadascú el seu |
+| Contrasenya | Individual, a KeePass i facilitada per canal separat | Ídem |
 
 !!!warning "Orígens permesos per accés"
     Al `pg_hba.conf` s'han definit unes regles d'autenticació que autoritzen els membres dels perfils `develrw_admin` i `develrw_dades` (veure següent apartat), des dels orígens següents: `172.18.0.1` (passarel·la `docker_gwbridge` de HALL) i `10.46.0.6`.
@@ -159,25 +163,70 @@ les regles dels seus perfils. La confirmació de funcionament no inclou una
 validació específica de les actualitzacions programades de Power BI.
 
 
-## Rol actiu, propietat compartida i identificació
+## Per què els administradors actuen com a `energetica`
 
-El rol ![Rol individual](../../images/dbcode/rol-individual.svg) `energetica` de HALL es manté com a propietari compartit
-de `develrw` i els seus objectes. El reconciliador requereix que també sigui
-propietari de les foreign tables de `public` del servidor `energetica_pro`;
-això no exigeix transferir-li la propietat del servidor FDW ni de l’esquema `public`.
-Conserva `LOGIN`, però les connexions humanes
-habituals s'han de fer amb el compte personal (de fet no donem la contrasenya d'aquest rol).
+### El problema: el propietari és qui crea l'objecte
 
-Cada persona o servei es connecta amb el seu usuari i contrasenya. Per als comptes amb perfil `develrw_admin`, PostgreSQL activa automàticament el rol `energetica` quan entren a la BD `energetica` de HALL.
+A PostgreSQL, quan es crea una taula, una vista o una seqüència, el seu
+propietari és el **rol actiu** (`current_user`) en aquell moment. La propietat
+determina tres coses que afecten el treball diari a `develrw`:
 
-Ho vam configurar per a cada compte administrador, inclosos els serveis amb perfil `develrw_admin`, amb una ordre com aquesta:
+1. **Qui el pot gestionar.** Només el propietari (o un membre del rol
+   propietari) pot fer `ALTER`, `DROP`, `REFRESH MATERIALIZED VIEW`,
+   `create_hypertable` o concedir-hi permisos. Ser administrador no és
+   suficient si l'objecte pertany a un altre login.
+2. **Quins permisos reben els altres perfils.** Els permisos per defecte
+   (`ALTER DEFAULT PRIVILEGES FOR ROLE energetica`) només s'apliquen als
+   objectes que crea `energetica`. Si els crea un altre rol, `develrw_dades` i
+   `develrw_lectura` no hi tenen accés.
+3. **Quin mapping FDW s'utilitza.** Per consultar `public` de PRO, PostgreSQL
+   busca el mapping del rol actiu. Els administradors no en tenen de propi:
+   utilitzen el d'`energetica`.
+
+Exemple del que passaria si `juliaperona` treballés amb el seu propi rol i
+creés `develrw.informe`: la taula seria seva, `joansegura` no la podria
+modificar ni eliminar, els usuaris de dades no la podrien llegir ni escriure
+i la mateixa `juliaperona` no podria consultar les foreign tables de `public`.
+
+### La solució: propietari compartit i rol actiu automàtic
+
+El rol ![Rol individual](../../images/dbcode/rol-individual.svg) `energetica`
+es manté com a **propietari compartit** de `develrw` i dels seus objectes.
+Conserva `LOGIN`, però no se'n dona la contrasenya: ningú s'hi connecta
+directament. Els administradors l'utilitzen en dos passos:
+
+- **Herència**: `develrw_admin` és membre d'`energetica`, de manera que els
+  administradors poden gestionar tots els objectes que en són propietat.
+- **Rol actiu automàtic**: en connectar-se a la BD `energetica`, PostgreSQL
+  executa per ells `SET ROLE energetica`. Així, el que creïn també és propietat
+  d'`energetica`, i rep els permisos per defecte dels perfils.
+
+```mermaid
+flowchart LR
+    L["juliaperona<br/>(login personal)"] -- membre de --> A["develrw_admin"]
+    A -- membre de --> E["energetica<br/>(propietari compartit)"]
+    L -. "SET ROLE automàtic<br/>en connectar" .-> E
+    E -- crea --> O["develrw.informe<br/>propietari: energetica"]
+    O -- "permisos per defecte" --> D["develrw_dades<br/>develrw_lectura"]
+    E -- usa --> M["mapping energetica_pro"]
+```
+
+El rol actiu automàtic es configura **per a cada login administrador**,
+incloent-hi els comptes de servei amb aquest perfil, i només per a la BD
+`energetica`. No s'hereta del grup: un administrador nou el necessita
+explícitament. L'[script d'alta](usuaris-perfils-hall-annex.md#alta-dun-compte-personal-o-de-servei)
+ho fa automàticament. La comanda equivalent és:
 
 ```SQL
 ALTER ROLE juliaperona IN DATABASE energetica
 SET ROLE = 'energetica';
 ```
 
-Això equival a executar SET ROLE energetica a l’inici de cada connexió, sense haver d’afegir-ho als scripts.
+Els scripts no han d'executar cap `SET ROLE`: ja arriben amb el rol actiu correcte.
+El reconciliador requereix que `energetica` també sigui propietari de les
+foreign tables de `public`; no cal que ho sigui del servidor FDW ni de l'esquema `public`.
+
+### Efecte segons el compte
 
 | Connexió iniciada com a | session_user | current_user | Propietari dels objectes nous |
 |---|---|---|---|
@@ -186,22 +235,38 @@ Això equival a executar SET ROLE energetica a l’inici de cada connexió, sens
 | randanajjari | randanajjari | randanajjari | No té permís de creació a develrw |
 | svc_powerbi | svc_powerbi | svc_powerbi | No té permís de creació a develrw |
 
-Això permet gestionar els objectes entre administradors i aplicar-hi els
-mateixos permisos per defecte. La propietat dels objectes antics no es
-modifica automàticament si ja pertanyen a un altre compte.
+Els comptes dels perfils `develrw_dades` i `develrw_lectura` no tenen aquesta
+activació: treballen amb el seu login, amb els permisos heretats del perfil i
+amb un mapping FDW propi.
 
-La identitat autenticada es conserva a `session_user` i a `username` de
-`pg_stat_activity`, de manera que podem identificar qui ha llançat una consulta
-en execució. `current_user` és el rol amb què es comproven els permisos.
-Un historial complet requereix logs o auditoria configurats; aquesta
-configuració de rols no activa una auditoria automàtica de totes les accions.
+Per comprovar-ho en una connexió:
 
-!!!info "`SET ROLE NONE`"
-    Si un administrador executa expressament `SET ROLE NONE`, actua amb el seu
-    login i els objectes que creï a partir d'aquell moment li pertanyeran.
-    `RESET ROLE` recupera el rol actiu configurat per a la connexió. Per canviar
-    una persona al perfil de dades cal retirar també el rol actiu per defecte.
-    Els comptes dels perfils `develrw_dades` i `develrw_lectura` no tenen aquesta activació automàtica: treballen amb el seu usuari i els permisos heretats del grup.
+```sql
+SELECT session_user, current_user;
+-- Administrador esperat: juliaperona | energetica
+```
+
+L'[inventari de comptes](usuaris-perfils-hall-annex.md#inventari-de-comptes-i-sessions)
+mostra el rol actiu de tots els logins i avisa de les configuracions incoherents.
+
+### Identificació de qui fa cada acció
+
+Tot i actuar com a `energetica`, la identitat autenticada es conserva a
+`session_user` i a la columna `usename` de `pg_stat_activity`: es pot saber
+qui ha llançat una consulta en execució. `current_user` és el rol amb què es
+comproven els permisos. Un historial complet requereix logs o auditoria
+configurats; aquesta configuració de rols no activa una auditoria automàtica.
+
+### Casos particulars
+
+- **`SET ROLE NONE`**: si un administrador l'executa expressament, actua amb el
+  seu login; els objectes que creï li pertanyeran i no podrà consultar les
+  foreign tables. `RESET ROLE` recupera `energetica`.
+- **Objectes antics**: la propietat dels objectes que ja pertanyien a un altre
+  compte no es modifica automàticament.
+- **Canvi de perfil**: per passar un administrador al perfil de dades cal
+  retirar també el rol actiu per defecte; altrament el login falla. Vegeu
+  l'[annex](usuaris-perfils-hall-annex.md#canvi-dun-perfil-administrador-al-perfil-de-dades).
 
 ## Selecció automàtica de credencials als scripts programats a crontab
 
@@ -258,11 +323,11 @@ Una selecció inexistent o que no sigui un bloc de configuració produeix error.
 
 ## Accés a l'esquema public de PRO
 
-Un cop completada la migració de l'esquema `develrw` des de PRO cap a HALL, a PRO només queda accessible l'esquema `public`. Però **els scripts ETL no poden accedir directament a la base de dades de PRO, sino que ho han de fer a través de les *foreign tables* definides a la BD de HALL**. La excepció es check_public_foreign_tables_hall.py (veure [check_public_foreign_tables_hall.py](#check_public_foreign_tables_hallpy))
+Un cop completada la migració de l'esquema `develrw` des de PRO cap a HALL, a PRO només queda accessible l'esquema `public`. Però **els scripts ETL no poden accedir directament a la base de dades de PRO, sinó que ho han de fer a través de les *foreign tables* definides a la BD de HALL**. L'excepció és `check_public_foreign_tables_hall.py` (vegeu [check_public_foreign_tables_hall.py](#check_public_foreign_tables_hallpy)).
 
 !!!note "servidor FDW **`energetica_pro`**"
-    La connexió a les taules i vistes de PRO es fa a través del servidor FDW **`energetica_pro`**, que apunta a `192.168.24.3:5432`, BD `energetica`. 
-    
+    La connexió a les taules i vistes de PRO es fa a través del servidor FDW **`energetica_pro`**, que apunta a `192.168.24.3:5432`, BD `energetica`.
+
 El compte remot és `energetica` i té permisos només de lectura de les taules i vistes de `public`. Hi ha **7 mappings** que utilitzen aquesta identitat remota:
 
 - El mapping local d'`energetica`, utilitzat pels administradors i serveis
