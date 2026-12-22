@@ -1,5 +1,20 @@
 # Instruccions per a la Knowledge Base
 
+## Consulta i manteniment del catàleg
+
+- Per seleccionar context al principi d'una tasca, consulta primer `catalog.tsv`:
+  conté la ruta relativa a `docs/`, el títol i les etiquetes de cada article.
+  Selecciona els documents pels títols i les etiquetes i llegeix-ne només els
+  fragments rellevants. Si no hi ha coincidències clares, fes una cerca dirigida.
+- El catàleg es genera automàticament; no l'editis a mà. Després de crear,
+  eliminar o moure articles, o de modificar-ne el títol o les etiquetes, executa
+  `uv run --locked python scripts/generate_catalog.py`. Revisa també el catàleg
+  generat juntament amb els canvis dels articles.
+- CI comprova que estigui actualitzat amb
+  `uv run --locked python scripts/generate_catalog.py --check`.
+
+## Edició de documents
+
 Quan creeu o actualitzeu un document de la KB a `docs/`, manteniu-ne també les
 metadades YAML, encara que l'usuari només demani un canvi de text o format.
 Apliqueu la convenció de [docs/index.md](docs/index.md), que és la font de veritat

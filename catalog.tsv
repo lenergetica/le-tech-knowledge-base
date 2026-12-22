@@ -1,0 +1,19 @@
+path	title	tags
+01/certificats/certificats_ssl_tls.md	Certificats SSL/TLS	certificat, ctti, gisce, https, seguretat, ssl, tls, utrans
+01/certificats/configurar-certificat-sii-azure-key-vault-d365-fo.md	Configurar el certificat del SII a Azure Key Vault i D365 FO	azure-key-vault, certificat, d365-fo, dynamics, impostos, sii
+01/certificats/renovar-certificat-ssl-edison.md	Certificats SSL/TLS propis	certificat, edison, https, seguretat, ssl, tera
+01/dokploy/publicar-port-traefik-error-mapping.md	Publicar un port a Traefik quan falla «Additional Port Mappings»	8181, dokploy, map, mapping, port, traefik
+01/postgres/configurar-postgres_fdw.md	Configurar postgres_fdw	GISCE, base de dades, edison, hall, postgres_fdw, postgresql
+01/postgres/moure-bd-Hall-a-volum-dedicat.md	Migració de BD PostgreSQL/TimescaleDB a un volum dedicat	hall, migració, postgresql, timescaledb
+01/postgres/operacio-barman-hall.md	Operació de les còpies PostgreSQL de Hall amb Barman	backup, barman, edison, hall, postgresql, recuperació
+01/postgres/restaurar-develrw-a-Hall.md	Restaurar develrw de PRO a HALL amb TimescaleDB i accés FDW a public	hall, postgres_fdw, postgresql, restauracio, runbook, timescaledb
+01/postgres/usuaris-perfils-hall-annex.md	Annex operatiu dels accessos PostgreSQL a HALL	hall, permisos, postgresql
+01/postgres/usuaris-perfils-hall.md	Usuaris i perfils PostgreSQL a HALL	hall, permisos, postgres_fdw, postgresql
+02/gisce/api-rest-gisce.md	API REST GISCE	api, gateway, gisce, integració, interoperabilitat, rest
+02/inergy/sincronitzacio-hall-inergy.md	Sincronització de CUPS i consums de HALL cap a Inergy	gisce, hall, inergy, integració, prefect, teulada
+04/edison/gateway-gisce.md	Gateway GISCE a Edison	edison, gateway, gisce
+09/propostes-formacio-2026/postgres-timescale.md	Fitxa formativa — Taller de PostgreSQL, TimescaleDB i PostGIS	formacio, postgis, postgres, timescale
+contribute/contribute.md	Contribuir a la Knowledge Base	KB, Zensical, contribucio
+index.md	Guia de referència de Markdown i Zensical	KB, Markdown, Zensical
+ot/smartlogger.md	Huawei SmartLogger	huawei, ot, smartlogger
+telecom/cardedeu.md	Planta FV Cardedeu	cardedeu, fotovoltaica, telecomunicacions
