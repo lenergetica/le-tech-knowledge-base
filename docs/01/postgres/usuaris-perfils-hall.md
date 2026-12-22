@@ -6,7 +6,7 @@ owner: "Equip de Tecnologia de L'Energètica"
 status: "active"
 version: "1.0"
 creation_date: "2026-11-17"
-review_date: "2026-11-23"
+review_date: "2026-12-22"
 review_after_months: 60
 tags:
   - "postgresql"
@@ -214,10 +214,10 @@ Es manté `/home/energetica/config.yml` com a **únic fitxer de configuració**.
 
 | Clau | Usuari | Destinació i ús |
 |---|---|---|
-| postgresql_hall | energetica | HALL; compatibilitat amb execucions sense selecció |
+| ~~postgresql_hall~~ | ~~energetica~~ | ~~HALL; compatibilitat amb execucions sense selecció~~ |
 | postgresql_hall_etl | svc_energetica_etl | HALL; processos d'ETL |
 | postgresql_hall_comercialitzacio | svc_comercialitzacio | HALL; processos de Comercialització |
-| postgresql_prod_public_ro | El definit al bloc de connexió | PRO; lectura de catàlegs per a `check_public_foreign_tables_hall.py` |
+| postgresql_prod_public_ro | energetica | PRO; lectura de catàlegs per a l'script `check_public_foreign_tables_hall.py` |
 
 ### run_cron_job.sh
 
