@@ -193,25 +193,72 @@ Amb aquests supòsits:
 
 ## Correspondència entre GISCE i el SIE d'Inergy
 
-Com es diu cada cosa a cada banda. Les taules de GISCE es llegeixen a HALL (`public.giscedata_*`
-són les de GISCE en viu; `develrw.*`, les de la base de dades d'anàlisi). Els endpoints són de
-l'API de catàleg, excepte els de consums, que són de l'API de sèries.
+D'on surt cada camp de cada objecte del SIE. Les taules de GISCE es llegeixen a HALL
+(`public.*` són les de GISCE en viu; `develrw.*`, les de la base de dades d'anàlisi). Si no s'indica
+el contrari, són del punt de subministrament (`giscedata_cups_ps`) i de la pòlissa activa del CUPS
+(`giscedata_polissa`). Els endpoints són de l'API de catàleg, excepte els de consums, que són de
+l'API de sèries. "Pendent" vol dir que està per validar amb negoci.
 
-| Objecte | GISCE: taula o consulta a HALL | SIE: objecte o camp | SIE: endpoint | Versió |
-| --- | --- | --- | --- | --- |
-| Punt de subministrament (CUPS) | `giscedata_cups_ps.name`, amb `giscedata_polissa.active` (consulta de [CUPS](#cups)) | Subministrament (*contract*), camp `cups` | `GET /project/{idProject}/contracts`; detall: `GET /project/{idProject}/contract/{cups}` | 1.0 |
-| Pòlissa | `giscedata_polissa` (una per CUPS i període) | Subministrament: Inergy no separa CUPS i pòlissa | Alta: `POST /project/{idProject}/contract`; canvis: `PUT /project/{idProject}/contract/{cups}` | 1.1 |
-| Tarifa d'accés | `giscedata_polissa.tarifa` → `giscedata_polissa_tarifa.name` | Tarifa (`idRate`), aparellada pel nom | Catàleg: `GET /rates/0`; canvis: `PUT /project/{idProject}/contract/{cups}/rate` | 1.1 (supòsit) |
-| Potències | `giscedata_polissa_potencia_contractada_periode` (per període; `periode_id` → `giscedata_polissa_tarifa_periodes`, tipus `tp`) | `powers` (P1–P6) | Dins de l'alta; canvis: `PUT /project/{idProject}/contract/{cups}/powers` | 1.1 (supòsit) |
-| Subsistema elèctric | `res_municipi.subsistema_id` → `res_subsistemas_electricos` | Zona (`idZone`): sempre *Peninsula* | `GET /zones` | 1.1 |
-| Edifici | No n'hi ha; aproximació: parcel·la cadastral (`giscedata_cups_ps.ref_catastral`, 14 primers caràcters) | Element amb ús *Building* | `GET /project/{idProject}/elements`, `GET /project/{idProject}/element/code/{code}`; alta: `POST /project/{idProject}/element` | 1.1 |
-| Adreça | `giscedata_cups_ps.direccio` (`nv`, `pnp`), `dp` i `id_municipi` → `res_municipi.name` | `address`, `postalCode` i `city` de l'element | Dins de l'alta de l'element | 1.1 |
-| Coordenades | No n'hi ha (només `utm_x`/`utm_y` a 205 CUPS). Es geocodifica: Cadastre per `giscedata_cups_ps.ref_catastral`, o ICGC per `nv`, `pnp` i `res_municipi.ine` + `dc` (vegeu [Edifici](#edifici-element-per-a-la-versio-11)) | `latitude`, `longitude` de l'element | Dins de l'alta de l'element | 1.1 |
-| Grup de client | `giscedata_polissa_category`, via `giscedata_polissa_category_rel` (2.277 pòlisses) | Tipologia (`idTypology`) de l'element | `GET /typologies/{idProject}` | 1.1 (proposta) |
-| — | — (sempre *L'ENERGÈTICA*) | Sector (`idSector`) de l'element | `GET /sectors/{idProject}` | 1.1 |
-| Encàrrec | `develrw.polisses_resum_dashboard.codigo_encargo` (727 encàrrecs) | Lot? (relació per confirmar) | `GET /project/{idProject}/lots` (l'API no permet assignar-ne) | Pendent (negoci) |
-| Factura | — (la factura fictícia no surt de GISCE) | Factura | `POST /project/{idProject}/cups/{cups}/bill` | Pendent (negoci) |
-| Consum quart-horari | `develrw.mvqh_mv` (`ai_kwh`; `origen` → tipus de lectura) | Sèrie de consum del subministrament | Pujada: `POST /contract/{cups}/consumption`; última dada: `GET /contract/{cups}/consumption` | 1.0 |
+### Subministrament (contracte)
+
+Llista: `GET /project/{idProject}/contracts` (versió 1.0). Alta: `POST /project/{idProject}/contract`
+(versió 1.1; avui només al notebook de proves). Inergy no separa el CUPS i la pòlissa.
+
+| Camp a Inergy | Origen |
+| --- | --- |
+| `cups` | `giscedata_cups_ps.name` dels CUPS amb pòlissa activa (`giscedata_polissa.active`), normalitzat als 20 primers caràcters. A la 1.0 només es compara amb la llista de contractes |
+| `idSource`, `idSubSource` | Fixos: 0 i 5 (*Electricity*) |
+| `idZone` | Fix: 1 (*Peninsula*). A GISCE seria `res_municipi.subsistema_id`; tots els CUPS són peninsulars |
+| `idUse` | Fix: 0 (*Building*), supòsit |
+| `idElement` | L'edifici del CUPS (vegeu [Edifici](#edifici-element)) |
+| `idRate` | `giscedata_polissa.tarifa` → `giscedata_polissa_tarifa.name` (tarifa d'accés), aparellada pel nom amb el catàleg `GET /rates/0` |
+| `powers` | `giscedata_polissa_potencia_contractada_periode.potencia` (kW) de cada període (`periode_id` → `giscedata_polissa_tarifa_periodes`, tipus `tp`; nom P1–P6 a `product_template`), a la posició que diu `powerPeriods` de `GET /rate/{idRate}` (2.0TD: P1 a la 1 i P2 a la 3); la resta, 0 |
+| `startDate`, `endDate` | Fixes: 01/01/2014 i 31/12/2050, com el procediment manual d'Inergy (data d'inici pendent) |
+| `description` | Notebook de proves: un text fix. Versió 1.1: pendent |
+| `numberContract` | No s'envia |
+
+### Edifici (element)
+
+Alta: `POST /project/{idProject}/element`; cerca pel codi: `GET /project/{idProject}/element/code/{code}`
+(versió 1.1; avui només al notebook de proves). GISCE no té edificis: **es crea un edifici per CUPS**
+(decisió del 22/12/2026), encara que dos CUPS siguin al mateix edifici real.
+
+| Camp a Inergy | Origen |
+| --- | --- |
+| `code` | El CUPS de 20 caràcters (`giscedata_cups_ps.name`, normalitzat), el mateix que el del contracte. Al notebook de proves, amb el prefix `PROVA_` |
+| `name` | `giscedata_cups_ps.direccio` (pendent) |
+| `address` | `giscedata_cups_ps.direccio` |
+| `city` | `giscedata_cups_ps.id_municipi` → `res_municipi.name` |
+| `postalCode` | `giscedata_cups_ps.dp` (5.358 CUPS) |
+| `latitude`, `longitude` | GISCE no en té (només `utm_x`/`utm_y` a 205 CUPS). Centre de la parcel·la al Cadastre per `giscedata_cups_ps.ref_catastral` o, si no, el geocodificador de l'ICGC per `nv` (carrer), `pnp` (número) i `res_municipi.ine` + `dc` (codi INE del municipi); vegeu [Geocodificació](#geocodificacio-implementada-el-18122026) |
+| `idTypology` | Notebook de proves: *Others* (`GET /typologies/{idProject}`). Proposta 1.1: segons el grup de client de la pòlissa (`giscedata_polissa_category`, via `giscedata_polissa_category_rel`; 2.277 pòlisses en tenen) quan n'hi ha un d'evident, i si no, *Altres* (pendent) |
+| `idUse` | Fix: 0 (*Building*), supòsit |
+| `idSector` | Fix: *L'ENERGÈTICA* a producció (`GET /sectors/{idProject}`); cap a l'entorn de proves, que no és sectoritzat |
+| `startDate`, `endDate` | Fixes: 01/01/2014 i 31/12/2050 |
+| `description` | Notebook de proves: un text fix. Versió 1.1: pendent |
+| `phone`, `email`, `contactPerson` | Buits |
+
+### Consum quart-horari
+
+Pujada: `POST /contract/{cups}/consumption`; última dada: `GET /contract/{cups}/consumption` (versió
+1.0). Origen: `develrw.mvqh_mv` (consulta `SELECT_MVQH_BY_CUPS_QUERY` de `hall.py`).
+
+| Camp a Inergy | Origen |
+| --- | --- |
+| `{cups}` (al camí) | El CUPS del contracte tal com el retorna `GET /project/{idProject}/contracts` |
+| `datetime` de cada punt | `mvqh_mv.timestamp` menys 15 minuts (HALL marca el quart pel final i Inergy per l'inici), en UTC |
+| `value` de cada punt | `mvqh_mv.ai_kwh` (energia activa importada) |
+| `readingType` | `mvqh_mv.origen`: `previsio` → *Estimada*, `perfilat_distri` → *Perfilada*, la resta → *Real* (un tipus per crida) |
+| `timezone`, `frequency`, `units` | Fixos: `UTC`, `PT15M` i `kWh` |
+| `dataOrigin`, `net` | Fixos: `LoadCurve` i `false` |
+
+### Sense origen a GISCE
+
+- **Lot** (`GET /project/{idProject}/lots`): potser es correspon amb l'encàrrec
+  (`develrw.polisses_resum_dashboard.codigo_encargo`, 727 encàrrecs); pendent. L'API no permet
+  assignar-ne.
+- **Factura fictícia** (`POST /project/{idProject}/cups/{cups}/bill`): no surt de GISCE; pendent
+  si cal.
 
 Altres fonts de HALL per als CUPS, per si en volem canviar:
 
@@ -397,34 +444,21 @@ l'assignació a un lot del procediment manual (pregunta M8); l'API no permet ass
 
 ### Edifici (element) per a la versió 1.1
 
-Cada contracte penja d'un element del projecte (`idElement`), que ha d'existir abans. Per als CUPS
-que falten, l'edifici pot ser un d'existent a la mateixa parcel·la cadastral (proposta del
-notebook `nb_inergy_export_comparison.py`) o un de nou. Amb l'exportació del 15/12/2026, dels 1.138
-CUPS que faltaven, uns 499 no tenien cap edifici a la seva parcel·la i 593 no tenien referència
-cadastral.
+Cada contracte penja d'un element del projecte (`idElement`), que ha d'existir abans. **Es crea
+un edifici per CUPS**, amb el CUPS de 20 caràcters com a codi (decisió del 22/12/2026). Si dos o
+més CUPS són al mateix edifici real, a Inergy tindran edificis diferents, amb les mateixes
+coordenades.
 
-Camps per crear-lo (`POST /project/{id}/element`) i d'on surten. Totes les dades de GISCE són de
-`public.giscedata_cups_ps` (el punt de subministrament de la pòlissa activa del CUPS) i de
-`public.res_municipi`. El codi ha de ser únic al projecte i la tipologia ha de ser compatible amb
-l'ús. La columna "Notebook de dev" és el que fa avui `nb_inergy_create_sample_dev.py`; la
-"Proposta 1.1" està pendent de validar amb negoci on s'indica (pregunta M1).
+Es va descartar reaprofitar l'edifici existent de la mateixa parcel·la cadastral (proposta del
+notebook `nb_inergy_export_comparison.py`): la referència cadastral falta a 1.065 dels 5.367 CUPS
+actius, i amb l'exportació del 15/12/2026, dels 1.138 CUPS que faltaven, només 34 tenien un sol
+edifici a la parcel·la (12 en tenien diversos, 499 cap i 593 no tenien referència). També es va
+descartar `giscedata_cups_ps.id` com a codi: és intern de GISCE, no es pot interpretar des del SIE
+i pot coincidir amb els codis numèrics existents. Amb el CUPS com a codi, l'alta es pot repetir
+sense duplicar edificis (es troba per `GET …/element/code/{code}`).
 
-| Camp | Notebook de dev | Proposta 1.1 | Disponibilitat a GISCE (5.367 CUPS actius, 18/12/2026) |
-| --- | --- | --- | --- |
-| `idUse` | 0 (*Building*) | Igual (supòsit, 21/12/2026) | — |
-| `code` | `PROVA_` + `ref_catastral` (14 primers caràcters, la parcel·la) o, si no n'hi ha, el CUPS de 20 caràcters | Un prefix propi en lloc de `PROVA_` (pendent; els existents són `EQU_…`, `EQ_…` o numèrics) | Referència cadastral a 4.302 |
-| `name` | `direccio` | Igual (pendent) | Tots |
-| `description` | Text fix de la prova | Pendent | — |
-| `startDate`, `endDate` | 01/01/2014 i 31/12/2050 | Igual (procediment manual d'Inergy) | — |
-| `address` | `direccio` | Igual | Tots |
-| `city` | `id_municipi` → `res_municipi.name` | Igual | Tots |
-| `postalCode` | `dp` | Igual | 5.358 |
-| `latitude`, `longitude` | Cadastre (`ref_catastral`) o ICGC (`nv`, `pnp`, `res_municipi.ine` + `dc`); vegeu [Geocodificació](#geocodificacio-implementada-el-18122026) | Igual, amb confirmació dels casos no exactes | Referència cadastral a 4.302; adreça a tots |
-| `idTypology` | *Others* (catàleg `GET /typologies/{idProject}` de `-dev`) | Segons el grup de client de la pòlissa (`giscedata_polissa_category`) quan n'hi ha un d'evident; si no, *Altres* (pendent) | Grup a 2.277 pòlisses |
-| `idSector` | Cap (el projecte de `-dev` no és sectoritzat) | *L'ENERGÈTICA* (`GET /sectors/{idProject}`) | — |
-| `phone`, `email`, `contactPerson` | Buits | Buits | — |
-
-Dos CUPS de la mateixa parcel·la cadastral comparteixen edifici (el mateix `code`).
+Els camps per crear-lo (`POST /project/{id}/element`) i d'on surt cada un són a
+[Correspondència: Edifici (element)](#edifici-element).
 
 **Coordenades a HALL (17/12/2026).** GISCE no té latitud i longitud dels CUPS: només
 `giscedata_cups_ps.utm_x`/`utm_y` (UTM, en metres, amb el fus a `utm_fus`), omplertes a 205 CUPS
@@ -500,15 +534,14 @@ adreces postals (per exemple, "ZONA ESTACIÓ DEPURADORA").
 
 #### Proposta per a la versió 1.1 (a validar amb negoci)
 
-- **Edifici d'un CUPS**: el de la mateixa parcel·la cadastral si n'hi ha un; si no, un edifici
-  nou. Els casos amb diversos edificis o sense referència cadastral, a mà.
+- **Edifici d'un CUPS**: un de nou per a cada CUPS (decidit el 22/12/2026; vegeu més amunt).
 - **Tipologia**: segons el grup de client de la pòlissa a GISCE (`giscedata_polissa_category`) quan
   n'hi ha un d'evident (per exemple, *Departament d'Educació* → *Educació*, 647 pòlisses actives), i
   *Altres* per a la resta. Només 2.277 de les 5.356 pòlisses actives tenen grup, i molts són de
   producte (*Preu estable*, *PPA*).
 - **Sector** *L'ENERGÈTICA* i **dates** 01/01/2014 – 31/12/2050, com el procediment manual.
-- **Codi**: un format nou que no col·lisioni amb els existents (per exemple, un prefix propi més la
-  parcel·la cadastral), a acordar.
+- **Codi**: el CUPS de 20 caràcters (decidit el 22/12/2026). No col·lisiona amb els existents
+  (`EQU_…`, `EQ_…` o numèrics).
 - **Coordenades**: GISCE no en té (confirmat per negoci el 17/12/2026), i són un camp fonamental
   per al repartiment d'energia. S'obtenen del **Cadastre** (centre de la parcel·la) o, si no és
   possible, del **geocodificador de l'ICGC** (Generalitat) a partir de l'adreça de GISCE (vegeu
@@ -555,7 +588,10 @@ les proves dels flows del 14/12/2026. Especificació OpenAPI:
 - **Alta d'edifici** (`POST /project/{id}/element`): obligatoris `idUse`, `startDate` i
   `idTypology`; accepta l'alta sense coordenades. Retorna `idElement`, `idUse` i `code`.
   `GET …/element/{idElement}` respon 404 per als edificis creats; cal llegir-los per codi
-  (`GET …/element/code/{code}`).
+  (`GET …/element/code/{code}`). El `code` no és obligatori, però si no s'envia Inergy no en
+  genera cap (provat el 22/12/2026: queda buit), i aleshores l'edifici només es pot trobar a la
+  llista `GET …/elements`, que només retorna `idElement`, `code` i `idUse`. Per això el codi és
+  el CUPS. La `description` enviada no surt al detall de l'edifici.
 - **Latitud i longitud intercanviades** (18/12/2026): enviem `latitude` ≈ 41 i `longitude` ≈ 2, i
   tant `GET …/element/code/{code}` com el detall del contracte les retornen intercanviades, amb
   tots els decimals. No sabem si es desen així o només es llegeixen així; pendent d'Inergy. No
@@ -741,7 +777,8 @@ Pendents d'Inergy:
 - Per a la versió 1.1: si un CUPS només pot tenir contracte a un projecte (HTTP 409 en donar
   d'alta un CUPS que no és al projecte) i què cal fer-ne.
 - Per a la versió 1.1: amb quina precisió necessita el repartiment les coordenades dels edificis
-  (segons negoci, són un camp fonamental; l'API les accepta buides).
+  (segons negoci, són un camp fonamental; l'API les accepta buides), i si l'afecta que un edifici
+  real amb diversos CUPS sigui a Inergy diversos elements (un per CUPS).
 - Per a la versió 1.1: per què l'API retorna la latitud i la longitud intercanviades, i en quin
   ordre les fa servir el repartiment.
 - Per a la versió 1.2: confirmar que la tarifa i les potències no afecten el repartiment (segons
