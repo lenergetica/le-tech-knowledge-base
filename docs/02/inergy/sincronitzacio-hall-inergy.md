@@ -206,7 +206,7 @@ l'API de catàleg, excepte els de consums, que són de l'API de sèries.
 | Subsistema elèctric | `res_municipi.subsistema_id` → `res_subsistemas_electricos` | Zona (`idZone`): sempre *Peninsula* | `GET /zones` | 1.1 |
 | Edifici | No n'hi ha; aproximació: parcel·la cadastral (`giscedata_cups_ps.ref_catastral`, 14 primers caràcters) | Element amb ús *Building* | `GET /project/{idProject}/elements`, `GET /project/{idProject}/element/code/{code}`; alta: `POST /project/{idProject}/element` | 1.1 |
 | Adreça | `giscedata_cups_ps.direccio` (`nv`, `pnp`), `dp` i `id_municipi` → `res_municipi.name` | `address`, `postalCode` i `city` de l'element | Dins de l'alta de l'element | 1.1 |
-| Coordenades | `giscedata_cups_ps.utm_x`/`utm_y`, en UTM (només 205 CUPS; vegeu [Edifici](#edifici-element-per-a-la-versio-11)) | `latitude`, `longitude` de l'element | Dins de l'alta de l'element (geocodificació) | 1.1 |
+| Coordenades | No n'hi ha (només `utm_x`/`utm_y` a 205 CUPS). Es geocodifica: Cadastre per `giscedata_cups_ps.ref_catastral`, o ICGC per `nv`, `pnp` i `res_municipi.ine` + `dc` (vegeu [Edifici](#edifici-element-per-a-la-versio-11)) | `latitude`, `longitude` de l'element | Dins de l'alta de l'element | 1.1 |
 | Grup de client | `giscedata_polissa_category`, via `giscedata_polissa_category_rel` (2.277 pòlisses) | Tipologia (`idTypology`) de l'element | `GET /typologies/{idProject}` | 1.1 (proposta) |
 | — | — (sempre *L'ENERGÈTICA*) | Sector (`idSector`) de l'element | `GET /sectors/{idProject}` | 1.1 |
 | Encàrrec | `develrw.polisses_resum_dashboard.codigo_encargo` (727 encàrrecs) | Lot? (relació per confirmar) | `GET /project/{idProject}/lots` (l'API no permet assignar-ne) | Pendent (negoci) |
@@ -403,22 +403,28 @@ notebook `nb_inergy_export_comparison.py`) o un de nou. Amb l'exportació del 15
 CUPS que faltaven, uns 499 no tenien cap edifici a la seva parcel·la i 593 no tenien referència
 cadastral.
 
-Camps per crear-lo (`POST /project/{id}/element`) i d'on podrien sortir. El codi ha de ser únic al
-projecte i la tipologia ha de ser compatible amb l'ús:
+Camps per crear-lo (`POST /project/{id}/element`) i d'on surten. Totes les dades de GISCE són de
+`public.giscedata_cups_ps` (el punt de subministrament de la pòlissa activa del CUPS) i de
+`public.res_municipi`. El codi ha de ser únic al projecte i la tipologia ha de ser compatible amb
+l'ús. La columna "Notebook de dev" és el que fa avui `nb_inergy_create_sample_dev.py`; la
+"Proposta 1.1" està pendent de validar amb negoci on s'indica (pregunta M1).
 
-| Camp | Origen possible | Disponibilitat a GISCE (5.356 CUPS actius, 16/12/2026) |
-| --- | --- | --- |
-| `idUse` | 0 (*Building*), com el contracte | — |
-| `name` | Pendent: GISCE no té nom d'edifici (titular de la pòlissa? adreça?) | — |
-| `code` | Pendent: els existents són numèrics de 5 xifres o `EQ_…` (parcel·la cadastral?) | — |
-| `startDate`, `endDate` | 01/01/2014 i 31/12/2050 | — |
-| `address` | `giscedata_cups_ps.direccio` | Tots |
-| `city` | `id_municipi` → `res_municipi` | Tots |
-| `postalCode` | `giscedata_cups_ps.dp` | 5.347 |
-| `latitude`, `longitude` | Cadastre (`ref_catastral`) o ICGC (`nv`, `pnp`, `ine` + `dc`); vegeu [Geocodificació](#geocodificacio-implementada-el-18122026) | Referència cadastral a 4.302; adreça a tots |
-| `idTypology` | Catàleg `GET /typologies/{idProject}` | Pendent de triar |
-| `idSector` | *L'ENERGÈTICA* (`GET /sectors/{idProject}`) | — |
-| `phone`, `email`, `contactPerson` | Buits | — |
+| Camp | Notebook de dev | Proposta 1.1 | Disponibilitat a GISCE (5.367 CUPS actius, 18/12/2026) |
+| --- | --- | --- | --- |
+| `idUse` | 0 (*Building*) | Igual (supòsit, 21/12/2026) | — |
+| `code` | `PROVA_` + `ref_catastral` (14 primers caràcters, la parcel·la) o, si no n'hi ha, el CUPS de 20 caràcters | Un prefix propi en lloc de `PROVA_` (pendent; els existents són `EQU_…`, `EQ_…` o numèrics) | Referència cadastral a 4.302 |
+| `name` | `direccio` | Igual (pendent) | Tots |
+| `description` | Text fix de la prova | Pendent | — |
+| `startDate`, `endDate` | 01/01/2014 i 31/12/2050 | Igual (procediment manual d'Inergy) | — |
+| `address` | `direccio` | Igual | Tots |
+| `city` | `id_municipi` → `res_municipi.name` | Igual | Tots |
+| `postalCode` | `dp` | Igual | 5.358 |
+| `latitude`, `longitude` | Cadastre (`ref_catastral`) o ICGC (`nv`, `pnp`, `res_municipi.ine` + `dc`); vegeu [Geocodificació](#geocodificacio-implementada-el-18122026) | Igual, amb confirmació dels casos no exactes | Referència cadastral a 4.302; adreça a tots |
+| `idTypology` | *Others* (catàleg `GET /typologies/{idProject}` de `-dev`) | Segons el grup de client de la pòlissa (`giscedata_polissa_category`) quan n'hi ha un d'evident; si no, *Altres* (pendent) | Grup a 2.277 pòlisses |
+| `idSector` | Cap (el projecte de `-dev` no és sectoritzat) | *L'ENERGÈTICA* (`GET /sectors/{idProject}`) | — |
+| `phone`, `email`, `contactPerson` | Buits | Buits | — |
+
+Dos CUPS de la mateixa parcel·la cadastral comparteixen edifici (el mateix `code`).
 
 **Coordenades a HALL (17/12/2026).** GISCE no té latitud i longitud dels CUPS: només
 `giscedata_cups_ps.utm_x`/`utm_y` (UTM, en metres, amb el fus a `utm_fus`), omplertes a 205 CUPS
